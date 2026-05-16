@@ -1,0 +1,24 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+*.pyd
+*.pyo
+
+# Virtual environment
+venv/
+.venv/
+
+# Editor files
+.vscode/
+.DS_Store
+
+# Data directory
+data/
+
+# Flask-specific
+instance/
+.flaskenv
+
+# Logs and other temporary files
+*.log
+tmp/

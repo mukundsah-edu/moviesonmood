@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Movie Recommender</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .genre-btn {
+            transition: all 0.2s ease;
+            cursor: pointer;
+            user-select: none;
+        }
+        .genre-btn.selected {
+            background: #E50914 !important;
+            color: white !important;
+            border-color: transparent !important;
+            transform: scale(1.05);
+            box-shadow: 0 4px 15px rgba(229, 9, 20, 0.5);
+        }
+        .genre-btn:active {
+            transform: scale(0.95);
+        }
+        .movie-select-item {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .movie-select-item:hover {
+            background-color: #333333;
+            border-left: 3px solid #E50914;
+        }
+        .selected-movie {
+            background: #E50914;
+            color: white;
+        }
+        .recommendation-card {
+            transition: transform 0.2s ease;
+            background-color: #1a1a1a;
+            border: 1px solid #333333;
+        }
+        .recommendation-card:hover {
+            transform: translateY(-4px);
+            border-color: #E50914;
+            box-shadow: 0 8px 16px rgba(229, 9, 20, 0.3);
+        }
+        .genre-btn {
+            background-color: #222222;
+            border: 1px solid #444444;
+            padding: 8px 16px;
+            border-radius: 9999px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        .genre-btn:hover {
+            border-color: #E50914;
+        }
+    </style>
+</head>
+<body class="bg-black text-white">
+    <div class="max-w-7xl mx-auto px-4 py-8">
+        <div class="text-center mb-10">
+            <h1 class="text-5xl font-bold text-red-600">
+                Movie Recommender
+            </h1>
+        </div>
+
+        <div class="bg-gray-950 rounded-xl p-6 mb-8 border border-red-900/50">
+            <h2 class="text-2xl font-bold text-center mb-6">Select Your Preferences</h2>
+            
+            <div class="mb-6">
+                <h3 class="text-lg font-semibold mb-3">Genres</h3>
+                <div id="genreList" class="flex flex-wrap gap-2">
+                    <div class="text-gray-500">Loading genres...</div>
+                </div>
+                <div id="selectedGenresDisplay" class="mt-3 text-sm text-red-500">
+                    Selected genres: <span id="selectedGenresText">None</span>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <h3 class="text-lg font-semibold mb-3">Search Movies</h3>
+                <input type="text" id="movieSearch" placeholder="Type movie name..." 
+                       class="w-full bg-gray-950 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-red-600">
+                <div id="searchResults" class="bg-gray-950 border border-gray-700 rounded-lg mt-1 max-h-48 overflow-y-auto hidden"></div>
+                <div id="selectedMoviesList" class="flex flex-wrap gap-2 mt-3"></div>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="getRecsBtn" class="flex-1 bg-red-600 hover:bg-red-700 py-3 rounded-lg font-bold transition">
+                    Get Recommendations
+                </button>
+                <button id="clearBtn" class="px-6 bg-gray-800 hover:bg-gray-700 rounded-lg transition">
+                    Clear
+                </button>
+            </div>
+            
+            <div id="loadingMsg" class="hidden text-center text-red-500 mt-3">Loading...</div>
+        </div>
+
+        <div id="resultsSection" class="hidden">
+            <h2 class="text-2xl font-bold mb-4">Recommendations</h2>
+            <div id="recommendationsList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+        <details class="mt-8">
+            <summary class="cursor-pointer text-gray-300 hover:text-red-500">Advanced Options</summary>
+            <div class="grid md:grid-cols-2 gap-6 mt-4">
+                <div class="bg-gray-950 rounded-lg p-4 border border-gray-800">
+                    <h3 class="font-semibold mb-2">User ID Recommendations</h3>
+                    <div class="flex gap-2">
+                        <input type="number" id="userId" placeholder="User ID (1-943)" class="flex-1 bg-gray-900 rounded px-3 py-1 text-white">
+                        <button id="getUserRecsBtn" class="bg-red-600 hover:bg-red-700 px-4 py-1 rounded">Go</button>
+                    </div>
+                    <div id="userRecs" class="mt-3 text-sm space-y-1"></div>
+                </div>
+                <div class="bg-gray-950 rounded-lg p-4 border border-gray-800">
+                    <h3 class="font-semibold mb-2">Similar Movies</h3>
+                    <div class="flex gap-2">
+                        <input type="number" id="movieId" placeholder="Movie ID (1-1682)" class="flex-1 bg-gray-900 rounded px-3 py-1 text-white">
+                        <button id="getSimilarBtn" class="bg-red-600 hover:bg-red-700 px-4 py-1 rounded">Find</button>
+                    </div>
+                    <div id="similarRecs" class="mt-3 text-sm space-y-1"></div>
+                </div>
+            </div>
+        </details>
+    </div>
+
+    <script>
+        let allMovies = [];
+        let selectedGenres = new Set();
+        let selectedMovies = new Set();
+        let availableGenres = [];
+
+        async function loadMovies() {
+            try {
+                const response = await fetch('/movies/all');
+                const data = await response.json();
+                
+                allMovies = data.movies;
+                
+                if (data.genres && data.genres.length > 0) {
+                    availableGenres = data.genres;
+                } else {
+                    if (allMovies.length > 0) {
+                        const firstMovie = allMovies[0];
+                        availableGenres = Object.keys(firstMovie).filter(key => 
+                            key !== 'movie_id' && key !== 'title'
+                        );
+                    } else {
+                        availableGenres = ['Action', 'Adventure', 'Comedy', 'Drama', 'Horror', 'Romance', 'Sci-Fi', 'Thriller'];
+                    }
+                }
+                
+                renderGenres();
+            } catch (error) {
+                availableGenres = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Drama', 'Fantasy', 'Horror', 'Romance', 'Sci-Fi', 'Thriller', 'War', 'Western'];
+                renderGenres();
+            }
+        }
+
+        function renderGenres() {
+            const container = document.getElementById('genreList');
+            if (!container) return;
+            
+            if (!availableGenres || availableGenres.length === 0) {
+                container.innerHTML = '<div class="text-gray-600">No genres available</div>';
+                return;
+            }
+            
+            container.innerHTML = '';
+            availableGenres.forEach(genre => {
+                const button = document.createElement('button');
+                button.textContent = genre;
+                button.className = 'genre-btn';
+                button.onclick = () => toggleGenre(genre, button);
+                container.appendChild(button);
+            });
+        }
+
+        function toggleGenre(genre, buttonElement) {
+            if (selectedGenres.has(genre)) {
+                selectedGenres.delete(genre);
+                buttonElement.classList.remove('selected');
+            } else {
+                selectedGenres.add(genre);
+                buttonElement.classList.add('selected');
+            }
+            
+            updateSelectedGenresDisplay();
+        }
+
+        function updateSelectedGenresDisplay() {
+            const displaySpan = document.getElementById('selectedGenresText');
+            if (displaySpan) {
+                if (selectedGenres.size === 0) {
+                    displaySpan.textContent = 'None';
+                } else {
+                    displaySpan.textContent = Array.from(selectedGenres).join(', ');
+                }
+            }
+        }
+
+        let searchTimeout;
+        const searchInput = document.getElementById('movieSearch');
+        if (searchInput) {
+            searchInput.addEventListener('input', function(e) {
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(() => searchMovies(e.target.value), 300);
+            });
+        }
+
+        function searchMovies(query) {
+            const resultsDiv = document.getElementById('searchResults');
+            if (!resultsDiv) return;
+            
+            if (query.length < 2) {
+                resultsDiv.classList.add('hidden');
+                return;
+            }
+            
+            const matches = allMovies.filter(movie => 
+                movie.title.toLowerCase().includes(query.toLowerCase()) &&
+                !Array.from(selectedMovies).some(m => m.id === movie.movie_id)
+            ).slice(0, 10);
+            
+            if (matches.length > 0) {
+                resultsDiv.innerHTML = matches.map(movie => `
+                    <div onclick="addMovie(${movie.movie_id}, '${escapeHtml(movie.title)}')" 
+                         class="px-4 py-2 hover:bg-gray-900 cursor-pointer movie-select-item\">
+                        ${escapeHtml(movie.title)}
+                    </div>
+                `).join('');
+                resultsDiv.classList.remove('hidden');
+            } else {
+                resultsDiv.classList.add('hidden');
+            }
+        }
+
+        function addMovie(id, title) {
+            if (!Array.from(selectedMovies).some(m => m.id === id)) {
+                selectedMovies.add({id, title});
+                updateSelectedMoviesDisplay();
+            }
+            const searchBox = document.getElementById('movieSearch');
+            if (searchBox) searchBox.value = '';
+            const resultsDiv = document.getElementById('searchResults');
+            if (resultsDiv) resultsDiv.classList.add('hidden');
+        }
+
+        function removeMovie(id) {
+            selectedMovies = new Set(Array.from(selectedMovies).filter(m => m.id !== id));
+            updateSelectedMoviesDisplay();
+        }
+
+        function updateSelectedMoviesDisplay() {
+            const container = document.getElementById('selectedMoviesList');
+            if (!container) return;
+            
+            const moviesArray = Array.from(selectedMovies);
+            if (moviesArray.length === 0) {
+                container.innerHTML = '<div class="text-gray-600 text-sm">No movies selected</div>';
+                return;
+            }
+            
+            container.innerHTML = moviesArray.map(movie => `
+                <div class="selected-movie px-3 py-1 rounded-full flex items-center gap-2 text-sm">
+                    ${escapeHtml(movie.title)}
+                    <button onclick="removeMovie(${movie.id})" class="hover:text-red-300" style="background: none; border: none; cursor: pointer;">✕</button>
+                </div>
+            `).join('');
+        }
+
+        async function getRecommendations() {
+            if (selectedGenres.size === 0 && selectedMovies.size === 0) {
+                alert('Please select at least one genre or movie!');
+                return;
+            }
+            
+            const loadingMsg = document.getElementById('loadingMsg');
+            const resultsSection = document.getElementById('resultsSection');
+            
+            if (loadingMsg) loadingMsg.classList.remove('hidden');
+            if (resultsSection) resultsSection.classList.add('hidden');
+            
+            try {
+                const requestBody = {
+                    genres: Array.from(selectedGenres),
+                    movie_ids: Array.from(selectedMovies).map(m => m.id),
+                    top_n: 12
+                };
+                
+                const response = await fetch('/recommend/by-preferences', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                displayRecommendations(data.recommendations);
+                
+                if (resultsSection) resultsSection.classList.remove('hidden');
+            } catch (error) {
+                alert('Error getting recommendations: ' + error.message);
+            } finally {
+                if (loadingMsg) loadingMsg.classList.add('hidden');
+            }
+        }
+
+        function displayRecommendations(movies) {
+            const container = document.getElementById('recommendationsList');
+            if (!container) return;
+            
+            if (!movies || movies.length === 0) {
+                container.innerHTML = '<div class="col-span-full text-center text-gray-500 py-8">No recommendations found. Try different preferences!</div>';
+                return;
+            }
+            
+            container.innerHTML = movies.map(movie => `
+                <div class="recommendation-card rounded-lg p-4">
+                    <h3 class="font-semibold text-lg text-white">${escapeHtml(movie.title)}</h3>
+                    <p class="text-xs text-gray-500 mt-1">Movie ID: ${movie.movie_id}</p>
+                    ${movie.relevance_score ? `<p class="text-xs text-red-500 mt-2">Match: ${Math.round(movie.relevance_score * 100)}%</p>` : ''}
+                </div>
+            `).join('');
+        }
+
+        // Advanced features
+        async function getUserRecs() {
+            const userId = document.getElementById('userId').value;
+            if (!userId) {
+                alert('Please enter a User ID');
+                return;
+            }
+            try {
+                const res = await fetch(`/recommend/user/${userId}?top_n=5`);
+                const data = await res.json();
+                const recsDiv = document.getElementById('userRecs');
+                if (recsDiv) {
+                    if (data.recommendations && data.recommendations.length > 0) {
+                        recsDiv.innerHTML = data.recommendations.map(r => `<div class="text-gray-300">${escapeHtml(r.title)}</div>`).join('');
+                    } else {
+                        recsDiv.innerHTML = '<div class="text-gray-600">No recommendations found for this user</div>';
+                    }
+                }
+            } catch (error) {
+                alert('Error getting user recommendations');
+            }
+        }
+
+        async function getSimilar() {
+            const movieId = document.getElementById('movieId').value;
+            if (!movieId) {
+                alert('Please enter a Movie ID');
+                return;
+            }
+            try {
+                const res = await fetch(`/recommend/similar/${movieId}?top_n=5`);
+                const data = await res.json();
+                const recsDiv = document.getElementById('similarRecs');
+                if (recsDiv) {
+                    if (data.similar_movies && data.similar_movies.length > 0) {
+                        recsDiv.innerHTML = data.similar_movies.map(r => `<div class="text-gray-300">${escapeHtml(r.title)}</div>`).join('');
+                    } else {
+                        recsDiv.innerHTML = '<div class="text-gray-600">No similar movies found</div>';
+                    }
+                }
+            } catch (error) {
+                alert('Error finding similar movies');
+            }
+        }
+
+        function clearAll() {
+            selectedGenres.clear();
+            selectedMovies.clear();
+            
+            document.querySelectorAll('.genre-btn').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            
+            updateSelectedGenresDisplay();
+            updateSelectedMoviesDisplay();
+            
+            const resultsSection = document.getElementById('resultsSection');
+            if (resultsSection) resultsSection.classList.add('hidden');
+            
+            const searchBox = document.getElementById('movieSearch');
+            if (searchBox) searchBox.value = '';
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadMovies();
+            
+            document.getElementById('getRecsBtn').addEventListener('click', getRecommendations);
+            document.getElementById('clearBtn').addEventListener('click', clearAll);
+            document.getElementById('getUserRecsBtn').addEventListener('click', getUserRecs);
+            document.getElementById('getSimilarBtn').addEventListener('click', getSimilar);
+        });
+    </script>
+</body>
+</html>
